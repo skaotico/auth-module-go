@@ -1,0 +1,61 @@
+basePath: /api/v1
+definitions:
+  dto.LoginRequest:
+    properties:
+      email:
+        example: admin@test.com
+        type: string
+      password:
+        example: "12345678"
+        type: string
+    type: object
+  dto.LoginResponse:
+    properties:
+      token:
+        type: string
+    type: object
+host: localhost:8081
+info:
+  contact:
+    email: yos.andrade@gmail.com
+    name: Soporte API
+  description: Servicio de autenticación y gestión de usuarios.
+  license:
+    name: Apache 2.0
+    url: http://www.apache.org/licenses/LICENSE-2.0.html
+  termsOfService: http://swagger.io/terms/
+  title: Auth API
+  version: "1.0"
+paths:
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Autentica un usuario con email y contraseña, retornando un token
+        JWT.
+      parameters:
+      - description: Credenciales de usuario
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.LoginResponse'
+        "400":
+          description: Solicitud incorrecta
+          schema:
+            type: string
+        "401":
+          description: Credenciales inválidas
+          schema:
+            type: string
+      summary: Iniciar sesión de usuario
+      tags:
+      - auth
+swagger: "2.0"

@@ -1,0 +1,26 @@
+# Git
+.git
+.gitignore
+
+# Go build binaries
+/bin
+/dist
+main
+*.exe
+*.test
+*.out
+
+# Environment files
+.env
+.env.*
+
+# IDEs
+.vscode
+.idea
+*.swp
+*.swo
+
+# Docker
+Dockerfile
+docker-compose.yml
+.dockerignore

@@ -1,11 +1,11 @@
-
 <div align="center">
-  <img src="https://raw.githubusercontent.com/creativetimofficial/public-assets/master/logos/go-logo.png" height="120" alt="Go Logo" />
+  <img src="https://raw.githubusercontent.com/golang-samples/gopher-vector/master/gopher.svg" height="120" alt="Go Logo" />
   <br>
   <p><em>Construido con simplicidad, concurrencia y eficiencia en mente.</em></p>
 </div>
 
 ---
+
 
 # Auth Module API
 

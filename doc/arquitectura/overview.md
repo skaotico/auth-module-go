@@ -2,60 +2,86 @@
 
 ## Descripción general
 
-`auth-api` es un microservicio de autenticación desarrollado en **Go** que se encarga de gestionar el login de usuarios y la emisión de **JWT (JSON Web Tokens)** para autenticación en otros servicios.  
+`auth-api` es un microservicio de autenticación de alta fidelidad desarrollado en **Go**. Implementa un flujo robusto de autenticación basado en **JWT** y **Refresh Token Rotation**.
 
-Proporciona endpoints para:
-
-- Autenticación de usuarios mediante email/username y contraseña.
-- Generación de **JWT** y **refresh tokens**.
-- Validación y renovación de tokens.
-
-El microservicio está diseñado siguiendo **arquitectura limpia (Clean Architecture)** y **DDD (Domain-Driven Design)**, separando claramente las capas de dominio, aplicación e infraestructura.
+El microservicio está diseñado siguiendo los principios de **Arquitectura Hexagonal**, **DDD (Domain-Driven Design)** y **Clean Architecture**, asegurando que el núcleo del negocio esté protegido de cambios externos.
 
 ---
 
-## Tecnologías
+## Arquitectura del Sistema
 
-- **Lenguaje:** Go
-- **Base de datos:** PostgreSQL
-- **Cache / tokens:** Redis (opcional para blacklist o refresh tokens)
-- **Autenticación:** JWT
-- **Gestión de contraseñas:** Bcrypt / Argon2
-- **Contenedores:** Docker / Docker Compose
+El sistema se organiza en capas concéntricas donde el conocimiento fluye exclusivamente hacia el centro:
+
+```mermaid
+graph TD
+    subgraph Infrastructure ["Infraestructura (Adaptadores)"]
+        Router[Chi Router]
+        AuthHandler[Auth HTTP Handler]
+        PGRepo[PostgreSQL Adapter]
+        RedisRepo[Redis Adapter]
+        JWTImpl[JWT Service Adapter]
+    end
+
+    subgraph Application ["Aplicación (Casos de Uso)"]
+        LoginUC[Login Use Case]
+        RefreshUC[Refresh Token Use Case]
+    end
+
+    subgraph Domain ["Dominio (Núcleo Puro)"]
+        TokenServiceI[Token Service Port]
+        UserRepoI[User Repository Port]
+        UserEntity[User Entity]
+        Errors[Domain Exceptions]
+    end
+
+    AuthHandler --> LoginUC
+    AuthHandler --> RefreshUC
+    Router --> AuthHandler
+
+    LoginUC --> UserRepoI
+    LoginUC --> TokenServiceI
+    RefreshUC --> TokenServiceI
+
+    PGRepo -- implementa --> UserRepoI
+    JWTImpl -- implementa --> TokenServiceI
+```
+
+### Principios Aplicados:
+
+1.  **Independencia de Frameworks:** El núcleo no sabe que se usa Chi o pgx.
+2.  **Testabilidad:** Se puede testear la lógica de login sin base de datos ni tokens reales usando Mocks.
+3.  **Independencia de la UI:** Se podría cambiar HTTP por gRPC simplemente añadiendo un nuevo adaptador.
+4.  **Validación en el Tipo:** Uso de **Value Objects** para Email y Password para garantizar que nunca existan datos inválidos en el flujo.
 
 ---
 
-## Flujo de autenticación
+## Cambio de Paradigma: Seguridad en el Dominio
 
-1. El usuario envía sus credenciales (`email/username + password`) al endpoint de login.
-2. La API verifica las credenciales contra la base de datos **PostgreSQL**.
-3. Si las credenciales son válidas:
-   - Se genera un **JWT** con información mínima de usuario.
-   - Se genera un **refresh token** (opcionalmente almacenado en Redis).
-4. La API retorna ambos tokens al cliente.
-5. El cliente utiliza el JWT para acceder a otros servicios protegidos.
-6. Cuando el JWT expira, el cliente puede usar el **refresh token** para obtener un nuevo JWT.
+En esta versión mejorada, la seguridad no es un detalle técnico sino una regla de negocio:
+- **Hasing:** Se abstrae en el dominio.
+- **Verificación:** Es responsabilidad de la entidad `User`.
+- **Errores:** El dominio lanza excepciones semánticas (ej. `ErrInvalidCredentials`), no errores técnicos de SQL.
 
 ---
 
-## Endpoints principales
+## Flujos de Datos
 
-| Endpoint              | Método | Descripción                        |
-|-----------------------|--------|------------------------------------|
-| `/login`              | POST   | Autentica al usuario y retorna JWT + refresh token |
-| `/refresh`            | POST   | Genera un nuevo JWT usando refresh token |
-| `/logout`             | POST   | Invalida el refresh token (opcional) |
+### 1. Inicio de Sesión (Login)
+1. Periferia HTTP recibe JSON -> DTO.
+2. Caso de Uso pide al Repositorio el Usuario por Email.
+3. El Usuario (Entidad) verifica su propia contraseña.
+4. Si es válido, el Caso de Uso pide al `TokenService` generar los tokens.
+5. El Repositorio de Tokens (Redis) persiste la sesión.
 
----
-
-## Seguridad
-
-- Las contraseñas se almacenan **hashadas** (Bcrypt o Argon2).
-- Los **JWT** tienen fecha de expiración corta.
-- Los **refresh tokens** pueden ser revocados y almacenados en Redis para mayor control.
-- Todos los endpoints usan **HTTPS** en producción.
+### 2. Renovación (Refresh)
+1. Periferia HTTP lee Cookie `refresh_token`.
+2. Caso de Uso valida el token mediante el puerto `TokenService`.
+3. Se rotan los tokens (se invalidan los viejos y se generan nuevos).
+4. Se devuelve el nuevo Access Token al cliente.
 
 ---
 
-## Arquitectura
+## Base de Datos (Esquema simplificado)
 
+- **Usuarios:** `id (uuid), correo (unique), hash_contrasena, esta_activo (bool), creado_en`.
+- **Redis:** `refresh_token:user_id` con TTL dinámico.

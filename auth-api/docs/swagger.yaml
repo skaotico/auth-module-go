@@ -58,4 +58,28 @@ paths:
       summary: Iniciar sesión de usuario
       tags:
       - auth
+  /auth/refresh:
+    post:
+      consumes:
+      - application/json
+      description: Genera un nuevo par de tokens de acceso y refresco utilizando un
+        refresh token válido.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.LoginResponse'
+        "400":
+          description: Solicitud incorrecta
+          schema:
+            type: string
+        "401":
+          description: Refresh token inválido o expirado
+          schema:
+            type: string
+      summary: Refrescar token de acceso
+      tags:
+      - auth
 swagger: "2.0"

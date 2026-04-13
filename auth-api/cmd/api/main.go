@@ -15,9 +15,11 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/skaotico/auth-api/internal/auth/infrastructure/http/router"
 	postgresRepo "github.com/skaotico/auth-api/internal/auth/infrastructure/persistence/postgres"
+	redisRepo "github.com/skaotico/auth-api/internal/auth/infrastructure/persistence/redis"
 	"github.com/skaotico/auth-api/internal/auth/infrastructure/security/jwt"
 	"github.com/skaotico/auth-api/internal/shared/config"
 	"github.com/skaotico/auth-api/internal/shared/infrastructure/persistence/postgres"
+	"github.com/skaotico/auth-api/internal/shared/infrastructure/persistence/redis"
 	_ "github.com/swaggo/http-swagger"
 )
 
@@ -47,19 +49,20 @@ func main() {
 	dbPool := postgres.NewConnection(cfg.DatabaseURL, poolConfig)
 	defer dbPool.Close()
 
-	userRepo := postgresRepo.NewUserRepository(dbPool, cfg.BCryptCost)
+	userRepo := postgresRepo.NewUserRepository(dbPool)
 
-	// redisClient, err := redis.NewRedisClient(cfg.RedisHost, cfg.RedisPort, cfg.RedisPassword, cfg.RedisDB)
-	// if err != nil {
-	// 	log.Fatalf("Error conectando a Redis: %v", err)
-	// }
-	// defer redisClient.Close()
+	redisClient, err := redis.NewRedisClient(cfg.RedisHost, cfg.RedisPort, cfg.RedisPassword, cfg.RedisDB)
+	if err != nil {
+		log.Fatalf("Error conectando a Redis: %v", err)
+	}
+	defer redisClient.Close()
 
-	// tokenRepo := redisRepo.NewTokenRepository(redisClient)
+	tokenRepo := redisRepo.NewTokenRepository(redisClient)
 
-	jwtService := jwt.NewJWTService(cfg.JWTSecret)
+	// Inyectamos como service.TokenService (Dominio)
+	tokenService := jwt.NewJWTService(cfg.JWTSecret)
 
-	httpRouter := router.NewRouter(userRepo, nil, jwtService, cfg.APIVersion)
+	httpRouter := router.NewRouter(userRepo, tokenRepo, tokenService, cfg.APIVersion)
 
 	addr := fmt.Sprintf(":%d", cfg.Port)
 

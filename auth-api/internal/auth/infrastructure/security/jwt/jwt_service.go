@@ -8,11 +8,13 @@
 package jwt
 
 import (
+	"context"
 	"errors"
-	"log"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/skaotico/auth-api/internal/auth/domain/exception"
+	"github.com/skaotico/auth-api/internal/auth/domain/service"
 )
 
 type jwtService struct {
@@ -21,7 +23,7 @@ type jwtService struct {
 	refreshExp time.Duration
 }
 
-func NewJWTService(secret string) JWTService {
+func NewJWTService(secret string) service.TokenService {
 	exp := time.Hour * 1
 	refreshExp := time.Hour * 24 * 7
 	return &jwtService{
@@ -31,7 +33,7 @@ func NewJWTService(secret string) JWTService {
 	}
 }
 
-func (s *jwtService) GenerateToken(userID string) (string, error) {
+func (s *jwtService) GenerateToken(ctx context.Context, userID string) (string, error) {
 	claims := jwt.MapClaims{
 		"user_id": userID,
 		"exp":     time.Now().Add(s.exp).Unix(),
@@ -40,14 +42,13 @@ func (s *jwtService) GenerateToken(userID string) (string, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	signed, err := token.SignedString([]byte(s.secret))
 	if err != nil {
-		log.Println("Error generando token:", err)
 		return "", err
 	}
 
 	return signed, nil
 }
 
-func (s *jwtService) GenerateRefreshToken(userID string) (string, error) {
+func (s *jwtService) GenerateRefreshToken(ctx context.Context, userID string) (string, error) {
 	claims := jwt.MapClaims{
 		"user_id": userID,
 		"type":    "refresh",
@@ -57,7 +58,6 @@ func (s *jwtService) GenerateRefreshToken(userID string) (string, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	signed, err := token.SignedString([]byte(s.secret))
 	if err != nil {
-		log.Println("Error generando refresh token:", err)
 		return "", err
 	}
 
@@ -72,7 +72,7 @@ func (s *jwtService) GetRefreshExpiration() time.Duration {
 	return s.refreshExp
 }
 
-func (s *jwtService) ValidateToken(tokenStr string) (string, error) {
+func (s *jwtService) ValidateToken(ctx context.Context, tokenStr string) (string, error) {
 	token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, errors.New("método de firma inválido")
@@ -81,17 +81,17 @@ func (s *jwtService) ValidateToken(tokenStr string) (string, error) {
 	})
 
 	if err != nil || !token.Valid {
-		return "", errors.New("token inválido")
+		return "", exception.ErrTokenInvalid
 	}
 
 	claims, ok := token.Claims.(jwt.MapClaims)
 	if !ok || claims["user_id"] == nil {
-		return "", errors.New("claims inválidos")
+		return "", exception.ErrTokenInvalid
 	}
 
 	userID, ok := claims["user_id"].(string)
 	if !ok {
-		return "", errors.New("user_id inválido en claims")
+		return "", exception.ErrTokenInvalid
 	}
 
 	return userID, nil

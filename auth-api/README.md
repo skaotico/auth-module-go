@@ -6,233 +6,98 @@
 
 ---
 
+# Auth Module API (Hexagonal + DDD + Clean Architecture)
 
-# Auth Module API
-
-Este proyecto implementa un módulo de autenticación y autorización robusto, diseñado para gestionar identidades de usuarios, validar credenciales y emitir tokens de acceso seguros. Su propósito es servir como una capa centralizada de seguridad para sistemas distribuidos, resolviendo la necesidad de un control de acceso unificado y escalable.
-
----
-
-## Comenzando
-
-Estas instrucciones te permitirán obtener una copia del proyecto en funcionamiento en tu máquina local para propósitos de desarrollo y pruebas. Consulta la sección **Despliegue** para conocer cómo desplegar el proyecto en un entorno de producción.
+Este proyecto es una implementación de un microservicio de autenticación siguiendo los principios de **Arquitectura Hexagonal**, **Domain-Driven Design (DDD)** y **Arquitectura Limpia**. El objetivo es garantizar un código altamente testable, desacoplado de la infraestructura y fácil de mantener.
 
 ---
 
-## Pre-requisitos
+## Estructura de Carpetas
 
-Para ejecutar este sistema, necesitarás el siguiente software instalado en tu entorno:
+A continuación se explica la organización del proyecto basada en capas de cebolla:
 
-- **Go**: Versión 1.21 o superior.
-- **Gestor de dependencias**: Go Modules (integrado en Go).
-- **Docker** (Opcional): Para ejecutar contenedores de bases de datos o servicios auxiliares.
-- **Base de Datos**: PostgreSQL 14+ (o compatible).
-
-Ejemplo de verificación de instalación de Go:
-
-```bash
-go version
-# Salida esperada: go version go1.21.0 windows/amd64
+```text
+auth-api/
+├── cmd/
+│   └── api/
+│       └── main.go          # Punto de entrada y composición de dependencias (DI)
+├── internal/
+│   ├── auth/                # Módulo central de Autenticación
+│   │   ├── domain/          # Capa de Dominio (Núcleo)
+│   │   │   ├── entity/      # Entidades de negocio (User)
+│   │   │   ├── exception/   # Errores y excepciones de negocio
+│   │   │   ├── repository/  # Interfaces (Ports) de persistencia
+│   │   │   ├── service/     # Interfaces de servicios de dominio (TokenService)
+│   │   │   └── valueobject/ # Objetos de valor (Email, Password)
+│   │   ├── application/     # Capa de Aplicación (Casos de Uso)
+│   │   │   ├── dto/         # Objetos de transferencia de datos
+│   │   │   └── usecase/     # Orquestadores de lógica (Login, Refresh)
+│   │   └── infrastructure/  # Capa de Infraestructura (Adapters)
+│   │       ├── http/        # Controladores y rutas HTTP
+│   │       ├── persistence/ # Implementaciones de Repositorios (Postgres, Redis)
+│   │       └── security/    # Seguridad técnica (JWT, Crypto)
+│   └── shared/              # Código compartido entre módulos (Config, Utils)
+├── docs/                    # Documentación autogenerada (Swagger)
+├── go.mod
+└── .env                     # Configuración de variables de entorno
 ```
 
+### Explicación de las Capas:
+
+1.  **Dominio (Domain):** Contiene la lógica pura de negocio. No depende de ninguna librería externa (salvo utilidades de lenguaje). Aquí se definen las interfaces (**Ports**) que la infraestructura debe implementar.
+2.  **Aplicación (Application):** Orquesta los casos de uso. Recibe comandos, consulta al dominio y utiliza los repositorios para persistir cambios. No conoce detalles de HTTP ni de bases de datos específicas.
+3.  **Infraestructura (Infrastructure):** Contiene los adaptadores (**Adapters**). Aquí reside el servidor HTTP, el router, la lógica de acceso a datos (Queries SQL) y servicios externos (emisión de JWT).
+4.  **CMD:** Es la capa de "arranque". Aquí se instancian los objetos de infraestructura, se inyectan en los casos de uso y se levanta el servidor.
+
 ---
 
-## Instalación
+## Tecnologías
 
-Sigue estos pasos para configurar tu entorno de desarrollo:
+- **Lenguaje:** Go 1.24+
+- **HTTP Router:** Chi (Ligero y compatible con `net/http`)
+- **Base de Datos:** PostgreSQL con `pgx` (Pool de conexiones eficiente)
+- **Caché/Sesiones:** Redis para almacenamiento de Refresh Tokens
+- **Seguridad:** JWT (JSON Web Tokens) y Bcrypt (Hashing de contraseñas)
+- **Documentación:** Swagger (Swaggo)
 
-1.  **Clonar el repositorio**
+---
 
-    Obtén el código fuente desde el repositorio remoto.
+## Instalación y Uso
 
+1.  **Clonar y Configurar**
     ```bash
     git clone https://github.com/tu-usuario/auth-module-go.git
-    cd auth-module-go
+    cd auth-module-go/auth-api
+    cp .env.example .env # Configura tus variables locales
     ```
 
-2.  **Instalar dependencias**
+2.  **Ejecutar con Docker (Recomendado)**
+    ```bash
+    docker-compose up --build
+    ```
 
-    Descarga las librerías necesarias definidas en el archivo `go.mod`.
-
+3.  **Ejecutar Localmente**
     ```bash
     go mod download
-    ```
-
-3.  **Configuración de variables de entorno**
-
-    Crea un archivo `.env` en la raíz del proyecto (basado en `.env.example` si existe) y configura las credenciales de base de datos y puertos.
-
-    ```bash
-    cp .env.example .env
-    # Edita el archivo .env con tus configuraciones locales
-    ```
-
-4.  **Ejecutar la aplicación**
-
-    Inicia el servidor en modo de desarrollo.
-
-    ```bash
     go run cmd/api/main.go
     ```
 
-    Deberías ver una salida indicando que el servidor está escuchando en el puerto configurado (ej. :8080).
+---
+
+## Arquitectura de Seguridad (DDD)
+
+A diferencia de arquitecturas tradicionales, la validación de contraseñas se realiza dentro de la **Entidad User** (`user.CheckPassword()`), asegurando que la lógica de seguridad permanezca en el núcleo del sistema y no se disperse en capas de persistencia.
+
+Los errores son **excepciones de dominio** tipadas, lo que permite al adaptador HTTP mapear errores de negocio a códigos de estado HTTP precisos (401, 403, 404, 500) de forma centralizada.
 
 ---
 
-## Ejecutando las pruebas
+## Documentación API
 
-Para garantizar la integridad del sistema, se dispone de un conjunto de pruebas automatizadas.
-
-Para ejecutar todas las pruebas unitarias y de integración:
-
-```bash
-go test ./... -v
-```
-
-Esto recorrerá todos los paquetes del proyecto, ejecutando los archivos `_test.go` y mostrando una salida detallada (`-v`).
-
----
-
-## Análisis de pruebas end-to-end
-
-Las pruebas End-to-End (E2E) validan el flujo completo de autenticación, desde la solicitud HTTP hasta la persistencia en base de datos y la respuesta al cliente.
-
-Estas pruebas aseguran que:
-- Los endpoints públicos y privados responden correctamente.
-- La generación y validación de tokens JWT funciona según lo esperado.
-- La integración con la base de datos es correcta.
-
-Ejemplo de ejecución (requiere el entorno levantado):
-
-```bash
-# Ejemplo genérico, ajustar según herramienta de E2E usada
-go test ./tests/e2e/...
-```
-
----
-
-## Pruebas de estilo de código
-
-El proyecto sigue estrictamente las convenciones de estilo de Go (`gofmt`) y utiliza linters para garantizar la calidad y mantenibilidad del código estático.
-
-Se verifica:
-- Formato estándar de Go.
-- Detección de errores potenciales y complejidad ciclomática.
-- Nombres de variables y comentarios exportados.
-
-Ejemplo de verificación con `golangci-lint`:
-
-```bash
-golangci-lint run
-```
-
----
-
-## Despliegue
-
-Para desplegar este sistema en un entorno productivo, considera lo siguiente:
-
-- **Variables de Entorno**: Asegurate de inyectar las variables sensibles (DB_PASSWORD, JWT_SECRET, etc.) a través del orquestador o sistema de gestión de secretos.
-- **Docker**: Se recomienda construir una imagen Docker optimizada (multi-stage build) para minimizar el tamaño y superficie de ataque.
-- **Seguridad**: Configura TLS/SSL y asegura que el puerto de base de datos no esté expuesto públicamente.
-
----
-
-## Generar / Compilar Swagger 🔧
-
-La API incluye documentación Swagger que puede generarse y actualizarse con la herramienta `swag` (swaggo/swag).
-
-Pasos básicos:
-
-1. Instalar la herramienta `swag` (si no la tienes):
-
-```bash
-go install github.com/swaggo/swag/cmd/swag@latest
-```
-
-2. Generar la documentación desde la raíz del proyecto:
-
-```bash
-swag init -g cmd/api/main.go -o docs
-```
-
-Esto actualizará/creará archivos dentro de `docs/` (por ejemplo `docs/docs.go`, `docs/swagger.json`, `docs/swagger.yaml`).
-
-3. Ver la UI de Swagger:
-
-- Arranca la aplicación:
-
-```bash
-go run cmd/api/main.go
-```
-
-- Abre en tu navegador:
-
-```
-http://localhost:8080/swagger/index.html
-```
-
-(Ajusta el puerto si tu configuración usa otro valor.)
-
-Notas:
-
-- Mantén las anotaciones Swagger (`@Summary`, `@Param`, `@Success`, etc.) en tus handlers para que `swag` las incluya en la documentación.
-- Después de regenerar la documentación, recompila el proyecto si lo deseas:
-
-```bash
-go build ./...
-```
-
----
-
-## Construido con
-
-El proyecto se sustenta en tecnologías modernas y eficientes:
-
-- **Go**: Lenguaje principal de desarrollo.
--  **Chi** / **Standard Lib**: Enrutamiento y manejo HTTP (ajustar según implementación real).
-- **PostgreSQL**: Motor de base de datos relacional.
-- **JWT-Go**: Gestión de JSON Web Tokens.
-- **Viper** (Opcional): Gestión de configuración.
-
----
-
-## Contribuyendo
-
-¡Las contribuciones son bienvenidas! Por favor, lee el archivo `CONTRIBUTING.md` para detalles sobre nuestro código de conducta, y el proceso para enviarnos pull requests.
-
----
-
-## Wiki
-
-Puedes encontrar más información detallada sobre la arquitectura, guías de uso de la API y políticas de seguridad en la [Wiki del proyecto](https://github.com/tu-usuario/auth-module-go/wiki).
-
----
-
-## Versionado
-
-Usamos [SemVer](http://semver.org/) para el versionado. Para todas las versiones disponibles, mira los [tags en este repositorio](https://github.com/tu-usuario/auth-module-go/tags).
+Una vez iniciada la aplicación, puedes acceder a la interfaz de Swagger en:
+[http://localhost:8081/swagger/index.html](http://localhost:8081/swagger/index.html)
 
 ---
 
 ## Autores
-
-* **Desarrollador Principal** - *Trabajo Inicial & Arquitectura* - [Skaotico](https://github.com/skaotico)
-
-También puedes ver la lista completa de [contribuyentes](https://github.com/tu-usuario/auth-module-go/contributors) que han participado en este proyecto.
-
----
-
-## Licencia
-
-<!-- Este proyecto está bajo la Licencia MIT - mira el archivo [LICENSE.md](LICENSE.md) para detalles. -->
-
----
-
-## Agradecimientos
-
-* A la comunidad de Go por su excelente documentación y herramientas.
-* A todo el equipo de desarrollo por su constante esfuerzo.
-* ☕ Si este proyecto te ha sido útil, considera invitarme un café.
-* **Donaciones opcionales**:
-  `0xf253fc233333078436d111175e5a76a649890000`
+* **Skaotico** - *Arquitectura y Desarrollo*

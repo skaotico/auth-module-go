@@ -1,46 +1,28 @@
-// ============================================================
-// @file: user_repository.go
-// @author: Yosemar Andrade
-// @date: 2026-01-29
-// @lastModified: 2026-01-29
-// @description: Implementación del repositorio de usuarios para PostgreSQL.
-// ============================================================
 package postgres
 
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/skaotico/auth-api/internal/auth/domain/entity"
 	"github.com/skaotico/auth-api/internal/auth/domain/repository"
-	"golang.org/x/crypto/bcrypt"
 )
 
 type userRepository struct {
-	db         *pgxpool.Pool
-	bcryptCost int
+	db *pgxpool.Pool
 }
 
-func NewUserRepository(db *pgxpool.Pool, cost int) repository.UserRepository {
-
-	if cost < bcrypt.MinCost {
-		cost = bcrypt.DefaultCost
-	}
+func NewUserRepository(db *pgxpool.Pool) repository.UserRepository {
 	return &userRepository{
-		db:         db,
-		bcryptCost: cost,
+		db: db,
 	}
 }
 
 func (r *userRepository) Save(ctx context.Context, user *entity.User) error {
-
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(user.HashContrasena().Value()), r.bcryptCost)
-	if err != nil {
-		return err
-	}
-
 	query := `
 		INSERT INTO usuarios (correo, hash_contrasena)
 		VALUES ($1, $2)
@@ -49,17 +31,17 @@ func (r *userRepository) Save(ctx context.Context, user *entity.User) error {
 		RETURNING id
 	`
 	var id int64
-	err = r.db.QueryRow(ctx, query, user.Correo().Value(), string(hashedPassword)).Scan(&id)
+	err := r.db.QueryRow(ctx, query, user.Email().Value(), user.HashedPassword()).Scan(&id)
 	if err != nil {
 		return err
 	}
 
-	user.SetID(string(rune(id)))
+	user.SetID(strconv.FormatInt(id, 10))
 	return nil
 }
 
 func (r *userRepository) FindByEmail(ctx context.Context, email string) (*entity.User, error) {
-	query := `SELECT id, email, password_hash FROM users WHERE email = $1 AND is_active = TRUE`
+	query := `SELECT id, correo, hash_contrasena FROM usuarios WHERE correo = $1 AND esta_activo = TRUE`
 
 	var id int64
 	var emailStr, passwordHash string
@@ -71,21 +53,20 @@ func (r *userRepository) FindByEmail(ctx context.Context, email string) (*entity
 		}
 		return nil, err
 	}
-	user, err := entity.NewUser(emailStr, passwordHash)
-	if err != nil {
-		return nil, err
-	}
-	user.SetID(string(rune(id)))
 
-	return user, nil
+	return entity.NewUser(strconv.FormatInt(id, 10), emailStr, passwordHash)
 }
 
 func (r *userRepository) FindByID(ctx context.Context, id string) (*entity.User, error) {
-	query := `SELECT id, email, password_hash FROM users WHERE id = $1 AND is_active = TRUE`
+	query := `SELECT id, correo, hash_contrasena FROM usuarios WHERE id = $1 AND esta_activo = TRUE`
 
-	var idInt int64
+	idInt, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("invalid user id: %w", err)
+	}
+
 	var emailStr, passwordHash string
-	err := r.db.QueryRow(ctx, query, id).Scan(&idInt, &emailStr, &passwordHash)
+	err = r.db.QueryRow(ctx, query, idInt).Scan(&idInt, &emailStr, &passwordHash)
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -94,42 +75,5 @@ func (r *userRepository) FindByID(ctx context.Context, id string) (*entity.User,
 		return nil, err
 	}
 
-	user, err := entity.NewUser(emailStr, passwordHash)
-	if err != nil {
-		return nil, err
-	}
-	user.SetID(string(rune(idInt)))
-
-	return user, nil
-}
-
-func (r *userRepository) FindByEmailAndPassword(ctx context.Context, correo, password string) (*entity.User, error) {
-
-	query := `SELECT id, correo, hash_contrasena FROM usuarios WHERE correo = $1 AND esta_activo = TRUE`
-
-	var id int64
-	var emailStr, hashContrasena string
-	err := r.db.QueryRow(ctx, query, correo).Scan(&id, &emailStr, &hashContrasena)
-
-	if err != nil {
-
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, errors.New("email no encontrado")
-		}
-		return nil, err
-	}
-
-	err = bcrypt.CompareHashAndPassword([]byte(hashContrasena), []byte(password))
-	if err != nil {
-
-		return nil, errors.New("contraseña inválida")
-	}
-
-	user, err := entity.NewUser(emailStr, password)
-	if err != nil {
-		return nil, err
-	}
-	user.SetID(string(rune(id)))
-
-	return user, nil
+	return entity.NewUser(strconv.FormatInt(idInt, 10), emailStr, passwordHash)
 }
